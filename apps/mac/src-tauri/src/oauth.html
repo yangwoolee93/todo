@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arc</title>
+  <style>
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: #ebe8e1;
+      color: #1c1917;
+      font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    main {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: min(22rem, 100%);
+      background: #f5f2ec;
+      border: 1px solid #d6d0c6;
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 0 0 20px;
+    }
+    .brand svg { width: 36px; height: 36px; display: block; }
+    .brand span {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    h1 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; }
+    h1.fail { color: #dc2626; }
+    p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: #57534e; }
+    .hint { margin-top: 8px; color: #a8a29e; }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #121212; color: #ececec; }
+      .card { background: #1a1a1a; border-color: #333333; }
+      h1.fail { color: #f87171; }
+      p { color: #a3a3a3; }
+      .hint { color: #737373; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <div class="brand">
+        <svg viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="darkBgGrad" x1="200" y1="80" x2="824" y2="944" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#27272A"/>
+              <stop offset="50%" stop-color="#18181B"/>
+              <stop offset="100%" stop-color="#09090B"/>
+            </linearGradient>
+            <linearGradient id="innerRimGrad" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+              <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.02"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+            </linearGradient>
+            <linearGradient id="arcLavenderSpectrum" x1="220" y1="220" x2="800" y2="800" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#34D399"/>
+              <stop offset="28%" stop-color="#A78BFA"/>
+              <stop offset="68%" stop-color="#8B5CF6"/>
+              <stop offset="100%" stop-color="#FB923C"/>
+            </linearGradient>
+          </defs>
+          <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#darkBgGrad)"/>
+          <rect x="64.75" y="64.75" width="894.5" height="894.5" rx="199.25" stroke="url(#innerRimGrad)" stroke-width="1.5"/>
+          <circle cx="512" cy="512" r="290" stroke="url(#arcLavenderSpectrum)" stroke-width="116" stroke-linecap="round" stroke-dasharray="1410 1822" transform="rotate(-28 512 512)"/>
+          <polygon points="512,340 573,451 512,512" fill="#DDD6FE"/>
+          <polygon points="684,512 573,451 512,512" fill="#C4B5FD"/>
+          <polygon points="684,512 573,573 512,512" fill="#A78BFA"/>
+          <polygon points="512,684 573,573 512,512" fill="#8B5CF6"/>
+          <polygon points="512,684 451,573 512,512" fill="#7C3AED"/>
+          <polygon points="340,512 451,573 512,512" fill="#6D28D9"/>
+          <polygon points="340,512 451,451 512,512" fill="#8B5CF6"/>
+          <polygon points="512,340 451,451 512,512" fill="#C4B5FD"/>
+        </svg>
+        <span>Arc</span>
+      </div>
+      <h1 class="__STATUS_CLASS__">__TITLE__</h1>
+      <p>__MESSAGE__</p>
+      <p class="hint">__HINT__</p>
+    </div>
+  </main>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { GlassButton } from "../../components/GlassButton";
 import { fontStepLabel, fontSteps } from "./fontSteps";
+import { GoogleAccountCard } from "./googleAccount";
 import {
   exportDocument,
   importDocument,
@@ -272,13 +273,7 @@ function DataSection() {
     <div className="px-4 py-3">
       <h1 className="text-2xl font-medium text-fg">{settingsSectionLabel("data")}</h1>
       <p className="mt-1 text-sm text-fg-secondary">Google Drive</p>
-      <div className="mt-4 max-w-xl rounded-2xl border border-border bg-surface p-4">
-        <p className="text-sm font-medium text-fg">계정</p>
-        <p className="mt-1 text-xs text-fg-secondary">
-          연결하면 이 기기의 프로젝트와 메모를 내 Drive와 맞춥니다.
-        </p>
-        <p className="mt-3 text-xs text-fg-secondary">연결 전</p>
-      </div>
+      <GoogleAccountCard />
       <p className="mt-6 text-sm text-fg-secondary">이 기기 파일</p>
       <div className="mt-4 max-w-xl overflow-hidden rounded-2xl border border-border bg-surface">
         <FileRow

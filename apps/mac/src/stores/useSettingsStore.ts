@@ -5,7 +5,7 @@ export type SettingsSection = "home" | "display" | "data";
 const sectionLabel: Record<SettingsSection, string> = {
   home: "설정",
   display: "화면",
-  data: "데이터",
+  data: "계정 및 데이터",
 };
 
 export function settingsSectionLabel(section: SettingsSection) {

@@ -1,5 +1,7 @@
 mod dev_icon;
 mod document;
+mod drive;
+mod google;
 mod transfer;
 
 use serde_json::Value;
@@ -48,6 +50,7 @@ fn save_todos(app: AppHandle, todos: Value, statuses: Value, views: Value) -> Re
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             load_menu,
             save_menu,
@@ -59,10 +62,16 @@ pub fn run() {
             save_todos,
             transfer::export_document,
             transfer::import_document,
-            transfer::transfer_times
+            transfer::transfer_times,
+            google::get_google_auth_status,
+            google::google_login,
+            google::google_cancel_login,
+            google::google_logout,
+            drive::google_sync
         ])
         .setup(|app| {
             dev_icon::apply_all(app.handle());
+            drive::start(app.handle().clone());
             Ok(())
         })
         .on_page_load(|webview, payload| {

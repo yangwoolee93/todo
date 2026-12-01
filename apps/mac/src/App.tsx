@@ -11,6 +11,7 @@ import {
   DetailPanelSlot,
   DetailPanelTarget,
 } from "./features/detail/DetailPanelSlot";
+import { useGoogleBackupSync } from "./features/settings/googleBackup";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
 import { PageScreen } from "./features/sidebar/PageScreen";
 import { TrashScreen } from "./features/trash/TrashScreen";
@@ -37,6 +38,7 @@ import {
 export function App() {
   useThemeSync();
   useFontSizeSync();
+  useGoogleBackupSync();
   const icon = useIconScale();
   const hydrated = useSidebarStore((state) => state.hydrated);
   const canBack = useSidebarStore((state) => state.index > 0);
