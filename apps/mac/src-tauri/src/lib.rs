@@ -77,7 +77,7 @@ pub fn run() {
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            macos::install();
+            macos::install(app.handle());
             dev_icon::apply_all(app.handle());
             drive::start(app.handle().clone());
             Ok(())

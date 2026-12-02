@@ -26,6 +26,7 @@ import { useTimelineStore } from "./stores/useTimelineStore";
 import { settingsSectionLabel, useSettingsStore } from "./stores/useSettingsStore";
 import { useSidebarStore } from "./stores/useSidebarStore";
 import { cn } from "./utils/cn";
+import { listen } from "@tauri-apps/api/event";
 import {
   useEffect,
   useLayoutEffect,
@@ -121,6 +122,26 @@ export function App() {
       await useMemoStore.getState().hydrate();
       await useTimelineStore.getState().hydrate();
     })();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    let stopped = false;
+    let unlisten: (() => void) | undefined;
+    void listen<string>("history-step", (event) => {
+      if (event.payload === "back") useSidebarStore.getState().back();
+      else if (event.payload === "forward") useSidebarStore.getState().forward();
+    }).then((stop) => {
+      if (stopped) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+    });
+    return () => {
+      stopped = true;
+      unlisten?.();
+    };
   }, []);
 
   const handleSidebarToggle = () => {
