@@ -2,6 +2,8 @@ mod dev_icon;
 mod document;
 mod drive;
 mod google;
+#[cfg(target_os = "macos")]
+mod macos;
 mod transfer;
 
 use serde_json::Value;
@@ -69,7 +71,13 @@ pub fn run() {
             google::google_logout,
             drive::google_sync
         ])
+        .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            macos::on_window(window, event);
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            macos::install();
             dev_icon::apply_all(app.handle());
             drive::start(app.handle().clone());
             Ok(())
@@ -79,6 +87,10 @@ pub fn run() {
                 dev_icon::apply_all(webview.app_handle());
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            macos::on_run(app, event);
+        });
 }
