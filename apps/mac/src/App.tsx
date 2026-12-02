@@ -41,7 +41,7 @@ export function App() {
   useGoogleBackupSync();
   const icon = useIconScale();
   const hydrated = useSidebarStore((state) => state.hydrated);
-  const canBack = useSidebarStore((state) => state.index > 0);
+  const historyIndex = useSidebarStore((state) => state.index);
   const canForward = useSidebarStore(
     (state) => state.index < state.entries.length - 1,
   );
@@ -52,6 +52,7 @@ export function App() {
   const settingsOpen = useSidebarStore((state) => state.settingsOpen);
   const trashOpen = useSidebarStore((state) => state.trashOpen);
   const section = useSettingsStore((state) => state.section);
+  const canBack = historyIndex > 0 || (settingsOpen && section !== "home");
   const setSection = useSettingsStore((state) => state.setSection);
 
   const back = useSidebarStore((state) => state.back);

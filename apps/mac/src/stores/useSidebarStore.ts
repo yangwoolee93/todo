@@ -402,22 +402,23 @@ export const useSidebarStore = create<SidebarState & SidebarActions>()(
         });
       }),
 
-    back: () => set((state) => step(state, -1)),
+    back: () =>
+      set((state) => {
+        if (state.settingsOpen && useSettingsStore.getState().section !== "home") {
+          useSettingsStore.getState().setSection("home");
+          return {};
+        }
+        return step(state, -1);
+      }),
 
     forward: () => set((state) => step(state, 1)),
 
     toggleSettings: () => {
       const state = get();
       if (state.settingsOpen) {
-        set((current) => {
-          if (
-            current.entries[current.index]?.kind === "settings" &&
-            current.index > 0
-          ) {
-            return step(current, -1);
-          }
-          return remembered(current, { settingsOpen: false });
-        });
+        if (useSettingsStore.getState().section !== "home") {
+          useSettingsStore.getState().setSection("home");
+        }
         return;
       }
       useSettingsStore.getState().setSection("home");
@@ -426,15 +427,7 @@ export const useSidebarStore = create<SidebarState & SidebarActions>()(
 
     toggleTrash: () => {
       const state = get();
-      if (state.trashOpen) {
-        set((current) => {
-          if (current.entries[current.index]?.kind === "trash" && current.index > 0) {
-            return step(current, -1);
-          }
-          return remembered(current, { trashOpen: false });
-        });
-        return;
-      }
+      if (state.trashOpen) return;
       set((current) =>
         pushed(current, {
           trashOpen: true,
