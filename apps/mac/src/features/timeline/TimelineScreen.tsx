@@ -254,6 +254,12 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
     setDraftKey((key) => key + 1);
   };
 
+  const closeItem = () => {
+    setSelectedId(null);
+    setChildParentId(null);
+    setPendingRange(null);
+  };
+
   const preview = hoverRange ?? pendingRange;
   const previewBox = preview ? spanBox(days, preview) : null;
 
@@ -298,6 +304,10 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
     const date = dateAt(event.clientX);
     setHoverRange(null);
     if (!drag.moved || !date || date === drag.origin) {
+      if (selectedId) {
+        closeItem();
+        return;
+      }
       openDraft({ start: date ?? drag.origin, end: date ?? drag.origin });
       return;
     }
@@ -444,6 +454,10 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
                   onOpen={() => {
                     if (suppressClick.current) {
                       suppressClick.current = false;
+                      return;
+                    }
+                    if (selectedId) {
+                      closeItem();
                       return;
                     }
                     openDraft({ start: day.date, end: day.date });
