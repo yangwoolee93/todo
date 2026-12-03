@@ -191,6 +191,8 @@ export function ViewToolbar({
   const viewKey = views
     .map((item) => `${item.id}:${viewLabel(item, pageTitle)}`)
     .join("\n");
+  const viewsRef = useRef(views);
+  viewsRef.current = views;
   const hint = hasContent(children);
   const shownViews = viewLayout
     ? views.filter((item) => viewLayout.ids.includes(item.id))
@@ -224,7 +226,7 @@ export function ViewToolbar({
         if (id) widths.set(id, chip.offsetWidth);
       }
       const next = layoutViews(
-        views,
+        viewsRef.current,
         widths,
         view.id,
         more,
@@ -246,7 +248,7 @@ export function ViewToolbar({
     observer.observe(measure);
     fit();
     return () => observer.disconnect();
-  }, [view.id, viewKey, views]);
+  }, [view.id, viewKey]);
 
   useEffect(() => {
     if (!editor) return;

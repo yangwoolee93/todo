@@ -36,6 +36,7 @@ import { cn } from "../../utils/cn";
 import { TrashHoldConfirm } from "../trash/TrashHoldConfirm";
 import { ViewToolbar } from "./FilterMenu";
 import { setSeriesOpen } from "./fold";
+import type { TimelineBar } from "./bars";
 import { TimelineBars } from "./TimelineBars";
 import {
   activeViewId,
@@ -45,6 +46,7 @@ import {
   tagsForDraft,
   viewNarrows,
   viewsForPage,
+  type SortRule,
 } from "./view";
 import {
   datesFrom,
@@ -73,7 +75,6 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
   const savedStatuses = useTimelineStore((state) => state.statuses);
   const [months, setMonths] = useState<MonthMark[]>(() => monthsAround());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [hoverRange, setHoverRange] = useState<DateSpan | null>(null);
   const [pendingRange, setPendingRange] = useState<DateSpan | null>(null);
   const [draftKey, setDraftKey] = useState(0);
   const [freshId, setFreshId] = useState<string | null>(null);
@@ -93,22 +94,7 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
   const renameTimelineView = useTimelineStore((state) => state.renameTimelineView);
   const removeTimelineView = useTimelineStore((state) => state.removeTimelineView);
   const detailPurpose = useDetailPanelStore((state) => state.purpose);
-  const [todayInView, setTodayInView] = useState(true);
-  const [pinnedMonth, setPinnedMonth] = useState<string | null>(null);
-  const dragRef = useRef<DragSession | null>(null);
-  const suppressClick = useRef(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const monthsRef = useRef(months);
-  const shiftRef = useRef(0);
-  const lockRef = useRef(false);
-  const bootRef = useRef(true);
-  const jumpRef = useRef(false);
-  monthsRef.current = months;
-  const today = todayIso();
   const days = useMemo(() => daysInMonths(months), [months]);
-  const daysRef = useRef(days);
-  daysRef.current = days;
   const pageTodos = useMemo(() => {
     const onPage = todos.filter((todo) => todo.pageId === pageId);
     const hidden = new Set(
@@ -136,9 +122,12 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
   );
   const freshHidden =
     freshId != null && freshId === selectedId && !bars.some((bar) => bar.seriesId === freshId);
-  const seriesTodos = pageTodos
-    .filter((todo) => todo.seriesId === selectedId)
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const seriesTodos = useMemo(() => {
+    if (!selectedId) return [];
+    return pageTodos
+      .filter((todo) => todo.seriesId === selectedId)
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
+  }, [pageTodos, selectedId]);
   const selectedSpan = useMemo(() => {
     if (seriesTodos.length === 0) return null;
     return {
@@ -146,6 +135,16 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
       end: seriesTodos[seriesTodos.length - 1]?.date ?? "",
     };
   }, [seriesTodos]);
+  const childLimit = useMemo(() => {
+    if (!childParentId) return null;
+    const parentDays = pageTodos
+      .filter((todo) => todo.seriesId === childParentId)
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
+    const start = parentDays[0]?.date;
+    const end = parentDays[parentDays.length - 1]?.date;
+    if (!start || !end) return null;
+    return { start, end };
+  }, [childParentId, pageTodos]);
 
   useEffect(() => {
     if (!freshId) return;
@@ -162,8 +161,11 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
 
   useEffect(() => {
     const panel = useDetailPanelStore.getState();
-    if (selectedId || pendingRange) panel.openPanel();
-    else if (panel.purpose !== "statuses") panel.closePanel();
+    if (selectedId || pendingRange) {
+      if (!panel.open || panel.purpose !== "item") panel.openPanel();
+      return;
+    }
+    if (panel.open && panel.purpose !== "statuses") panel.closePanel();
   }, [selectedId, pendingRange]);
 
   useEffect(() => {
@@ -174,79 +176,15 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
 
   useEffect(() => {
     return useDetailPanelStore.subscribe((state, previous) => {
-      if (state.purpose === "statuses" && previous.purpose !== "statuses") {
-        setSelectedId(null);
-        setPendingRange(null);
-        setChildParentId(null);
-      }
-      if (previous.open && !state.open) {
-        setSelectedId(null);
-        setPendingRange(null);
-        setChildParentId(null);
-      }
+      const enteredStatuses =
+        state.purpose === "statuses" && previous.purpose !== "statuses";
+      const closed = previous.open && !state.open;
+      if (!enteredStatuses && !closed) return;
+      setSelectedId(null);
+      setPendingRange(null);
+      setChildParentId(null);
     });
   }, []);
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    lockRef.current = true;
-    let moved = false;
-    if (shiftRef.current) {
-      el.scrollLeft += shiftRef.current;
-      shiftRef.current = 0;
-      moved = true;
-    }
-    if (bootRef.current || jumpRef.current) {
-      scrollTodayToCenter(el);
-      bootRef.current = false;
-      jumpRef.current = false;
-      moved = true;
-    }
-    if (moved) el.dispatchEvent(new Event("scroll"));
-    lockRef.current = false;
-    publishToday(el, setTodayInView);
-    const key = pinnedFrom(el, daysRef.current);
-    setPinnedMonth((current) => (current === key ? current : key));
-  }, [months]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const onScroll = () => {
-      publishToday(el, setTodayInView);
-      const key = pinnedFrom(el, daysRef.current);
-      setPinnedMonth((current) => (current === key ? current : key));
-      if (lockRef.current) return;
-      const width = columnWidth(el);
-      if (width <= 0) return;
-      const edge = width * EDGE_DAYS;
-      if (el.scrollLeft < edge) {
-        const first = monthsRef.current[0];
-        if (!first) return;
-        const prev = shiftMonth(first.year, first.month, -1);
-        lockRef.current = true;
-        shiftRef.current = daysInMonth(prev.year, prev.month) * width;
-        const next = [prev, ...monthsRef.current];
-        monthsRef.current = next;
-        setMonths(next);
-        return;
-      }
-      if (el.scrollWidth - el.scrollLeft - el.clientWidth < edge) {
-        const last = monthsRef.current[monthsRef.current.length - 1];
-        if (!last) return;
-        lockRef.current = true;
-        const next = [
-          ...monthsRef.current,
-          shiftMonth(last.year, last.month, 1),
-        ];
-        monthsRef.current = next;
-        setMonths(next);
-      }
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, [pageId]);
 
   const openItem = (seriesId: string) => {
     setPendingRange(null);
@@ -267,71 +205,6 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
     setPendingRange(null);
   };
 
-  const preview = hoverRange ?? pendingRange;
-  const previewBox = preview ? spanBox(days, preview) : null;
-
-  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    const date = dateAt(event.clientX);
-    if (!date) return;
-    dragRef.current = {
-      pointerId: event.pointerId,
-      origin: date,
-      moved: false,
-    };
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // 포인터가 이미 끝난 경우에는 캡처 없이 같은 칸의 이동만 따라간다.
-    }
-  };
-
-  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    nudgeTimeline(scrollRef.current, event.clientX);
-    const date = dateAt(event.clientX);
-    if (!date || date === drag.origin) {
-      setHoverRange((current) => (current ? null : current));
-      return;
-    }
-    drag.moved = true;
-    const next = orderedSpan(drag.origin, date);
-    setHoverRange((current) =>
-      current && current.start === next.start && current.end === next.end
-        ? current
-        : next,
-    );
-  };
-
-  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    const date = dateAt(event.clientX);
-    setHoverRange(null);
-    if (!drag.moved || !date || date === drag.origin) {
-      if (selectedId) {
-        closeItem();
-        return;
-      }
-      openDraft({ start: date ?? drag.origin, end: date ?? drag.origin });
-      return;
-    }
-    suppressClick.current = true;
-    requestAnimationFrame(() => {
-      suppressClick.current = false;
-    });
-    openDraft(orderedSpan(drag.origin, date));
-  };
-
-  const cancelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setHoverRange(null);
-  };
-
   const saveRange = (draft: SeriesDraft) => {
     if (!pendingRange) return;
     const dates = datesFrom(pendingRange.start, pendingRange.end);
@@ -350,38 +223,6 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
       new Set(catalog.map((status) => status.id)),
     );
     setFreshId(visible ? null : seriesId);
-  };
-
-  const childLimit = (() => {
-    if (!childParentId) return null;
-    const parentDays = pageTodos
-      .filter((todo) => todo.seriesId === childParentId)
-      .sort((a, b) => (a.date < b.date ? -1 : 1));
-    const start = parentDays[0]?.date;
-    const end = parentDays[parentDays.length - 1]?.date;
-    if (!start || !end) return null;
-    return { start, end };
-  })();
-
-  const showToday = () => {
-    lockRef.current = true;
-    shiftRef.current = 0;
-    jumpRef.current = true;
-    const next = monthsAround();
-    monthsRef.current = next;
-    setMonths(next);
-  };
-
-  const dateAt = (clientX: number) => {
-    const track = trackRef.current;
-    const column = track?.querySelector<HTMLElement>("[data-day]");
-    if (!track || !column) return null;
-    const width = column.getBoundingClientRect().width;
-    if (width <= 0) return null;
-    const index = Math.floor(
-      (clientX - track.getBoundingClientRect().left) / width,
-    );
-    return days[index]?.date ?? null;
   };
 
   return (
@@ -412,121 +253,21 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
           )
         )}
       </ViewToolbar>
-      <div
-        ref={scrollRef}
-        role="region"
-        aria-label="케이던스"
-        data-timeline-scroll
-        className="scrollbar mt-2 min-h-0 flex-1 overflow-auto overscroll-x-contain"
-      >
-        <div
-          ref={trackRef}
-          className="flex min-h-full flex-col"
-          style={{ width: `${days.length * 4}rem` }}
-        >
-          <div className="sticky top-0 z-20 bg-base">
-            <div className="flex">
-              {monthBlocks(days).map((block) => (
-                <div
-                  key={block.key}
-                  className="shrink-0"
-                  style={{ width: `${block.count * 4}rem` }}
-                >
-                  <div className="sticky left-0 flex w-fit max-w-full items-center gap-1 px-2 py-1 text-xs text-fg-secondary">
-                    <span className="truncate">{block.label}</span>
-                    {!todayInView && pinnedMonth === block.key && (
-                      <button
-                        type="button"
-                        className="shrink-0 rounded-full bg-fg/10 px-1.5 text-fg hover:bg-fg/15"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          showToday();
-                        }}
-                      >
-                        오늘
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div
-              data-opens-detail
-              className="flex border-b border-border"
-              onPointerDown={startDrag}
-              onPointerMove={moveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={cancelDrag}
-            >
-              {days.map((day, index) => (
-                <DayHead
-                  key={day.date}
-                  day={day}
-                  today={day.date === today}
-                  selected={inSpan(day.date, preview ?? selectedSpan)}
-                  monthStart={index > 0 && monthStarts(days, index)}
-                  onOpen={() => {
-                    if (suppressClick.current) {
-                      suppressClick.current = false;
-                      return;
-                    }
-                    if (selectedId) {
-                      closeItem();
-                      return;
-                    }
-                    openDraft({ start: day.date, end: day.date });
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="relative min-h-48 flex-1">
-            <div
-              data-opens-detail
-              className={cn(
-                "absolute inset-0 flex cursor-pointer",
-                hoverRange && "cursor-ew-resize",
-              )}
-              onPointerDown={startDrag}
-              onPointerMove={moveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={cancelDrag}
-            >
-              {days.map((day, index) => (
-                <div
-                  key={day.date}
-                  className={cn(
-                    "h-full w-16 shrink-0 border-r border-border/40",
-                    monthStarts(days, index) &&
-                      index > 0 &&
-                      "border-l border-l-border-strong",
-                    inSpan(day.date, preview ?? selectedSpan) && "bg-accent/10",
-                  )}
-                />
-              ))}
-            </div>
-            <TimelineBars
-              bars={bars}
-              catalog={catalog}
-              selectedId={selectedId}
-              scrollRef={scrollRef}
-              dayCount={days.length}
-              sorts={view.sorts}
-              preview={
-                preview && previewBox
-                  ? {
-                      start: preview.start,
-                      end: preview.end,
-                      parentSeriesId: childParentId,
-                      box: previewBox,
-                    }
-                  : null
-              }
-              onOpen={openItem}
-            />
-          </div>
-        </div>
-      </div>
+      <TimelineBoard
+        days={days}
+        months={months}
+        bars={bars}
+        catalog={catalog}
+        sorts={view.sorts}
+        selectedId={selectedId}
+        selectedSpan={selectedSpan}
+        pendingRange={pendingRange}
+        childParentId={childParentId}
+        onMonths={setMonths}
+        onOpenItem={openItem}
+        onOpenDraft={openDraft}
+        onCloseItem={closeItem}
+      />
       {pendingRange && (
         <DetailPanelBody>
           <ItemDraft
@@ -570,6 +311,313 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
           />
         </DetailPanelBody>
       )}
+    </div>
+  );
+}
+
+function TimelineBoard({
+  days,
+  months,
+  bars,
+  catalog,
+  sorts,
+  selectedId,
+  selectedSpan,
+  pendingRange,
+  childParentId,
+  onMonths,
+  onOpenItem,
+  onOpenDraft,
+  onCloseItem,
+}: {
+  days: DayColumn[];
+  months: MonthMark[];
+  bars: TimelineBar[];
+  catalog: TodoStatusDef[];
+  sorts: SortRule[];
+  selectedId: string | null;
+  selectedSpan: DateSpan | null;
+  pendingRange: DateSpan | null;
+  childParentId: string | null;
+  onMonths: (next: MonthMark[]) => void;
+  onOpenItem: (seriesId: string) => void;
+  onOpenDraft: (span: DateSpan) => void;
+  onCloseItem: () => void;
+}) {
+  const [hoverRange, setHoverRange] = useState<DateSpan | null>(null);
+  const [todayInView, setTodayInView] = useState(true);
+  const [pinnedMonth, setPinnedMonth] = useState<string | null>(null);
+  const dragRef = useRef<DragSession | null>(null);
+  const suppressClick = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const monthsRef = useRef(months);
+  const shiftRef = useRef(0);
+  const lockRef = useRef(false);
+  const bootRef = useRef(true);
+  const jumpRef = useRef(false);
+  monthsRef.current = months;
+  const daysRef = useRef(days);
+  daysRef.current = days;
+  const today = todayIso();
+  const preview = hoverRange ?? pendingRange;
+  const previewBox = preview ? spanBox(days, preview) : null;
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    lockRef.current = true;
+    if (shiftRef.current) {
+      el.scrollLeft += shiftRef.current;
+      shiftRef.current = 0;
+    }
+    if (bootRef.current || jumpRef.current) {
+      scrollTodayToCenter(el);
+      bootRef.current = false;
+      jumpRef.current = false;
+    }
+    lockRef.current = false;
+    publishToday(el, setTodayInView);
+    const key = pinnedFrom(el, daysRef.current);
+    setPinnedMonth((current) => (current === key ? current : key));
+  }, [months]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      if (lockRef.current) return;
+      publishToday(el, setTodayInView);
+      const key = pinnedFrom(el, daysRef.current);
+      setPinnedMonth((current) => (current === key ? current : key));
+      const width = columnWidth(el);
+      if (width <= 0) return;
+      const edge = width * EDGE_DAYS;
+      if (el.scrollLeft < edge) {
+        const first = monthsRef.current[0];
+        if (!first) return;
+        const prev = shiftMonth(first.year, first.month, -1);
+        lockRef.current = true;
+        shiftRef.current = daysInMonth(prev.year, prev.month) * width;
+        const next = [prev, ...monthsRef.current];
+        monthsRef.current = next;
+        onMonths(next);
+        return;
+      }
+      if (el.scrollWidth - el.scrollLeft - el.clientWidth < edge) {
+        const last = monthsRef.current[monthsRef.current.length - 1];
+        if (!last) return;
+        lockRef.current = true;
+        const next = [
+          ...monthsRef.current,
+          shiftMonth(last.year, last.month, 1),
+        ];
+        monthsRef.current = next;
+        onMonths(next);
+      }
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [onMonths]);
+
+  const showToday = () => {
+    lockRef.current = true;
+    shiftRef.current = 0;
+    jumpRef.current = true;
+    const next = monthsAround();
+    monthsRef.current = next;
+    onMonths(next);
+  };
+
+  const dateAt = (clientX: number) => {
+    const track = trackRef.current;
+    const column = track?.querySelector<HTMLElement>("[data-day]");
+    if (!track || !column) return null;
+    const width = column.getBoundingClientRect().width;
+    if (width <= 0) return null;
+    const index = Math.floor(
+      (clientX - track.getBoundingClientRect().left) / width,
+    );
+    return days[index]?.date ?? null;
+  };
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const date = dateAt(event.clientX);
+    if (!date) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      origin: date,
+      moved: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 포인터가 이미 끝난 경우에는 캡처 없이 같은 칸의 이동만 따라간다.
+    }
+  };
+
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    nudgeTimeline(scrollRef.current, event.clientX);
+    const date = dateAt(event.clientX);
+    if (!date || date === drag.origin) {
+      setHoverRange((current) => (current ? null : current));
+      return;
+    }
+    drag.moved = true;
+    const next = orderedSpan(drag.origin, date);
+    setHoverRange((current) =>
+      current && current.start === next.start && current.end === next.end
+        ? current
+        : next,
+    );
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    const date = dateAt(event.clientX);
+    setHoverRange(null);
+    if (!drag.moved || !date || date === drag.origin) {
+      if (selectedId) {
+        onCloseItem();
+        return;
+      }
+      onOpenDraft({ start: date ?? drag.origin, end: date ?? drag.origin });
+      return;
+    }
+    suppressClick.current = true;
+    requestAnimationFrame(() => {
+      suppressClick.current = false;
+    });
+    onOpenDraft(orderedSpan(drag.origin, date));
+  };
+
+  const cancelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setHoverRange(null);
+  };
+
+  return (
+    <div
+      ref={scrollRef}
+      role="region"
+      aria-label="케이던스"
+      data-timeline-scroll
+      className="scrollbar mt-2 min-h-0 flex-1 overflow-auto overscroll-x-contain"
+    >
+      <div
+        ref={trackRef}
+        className="flex min-h-full flex-col"
+        style={{ width: `${days.length * 4}rem` }}
+      >
+        <div className="sticky top-0 z-20 bg-base">
+          <div className="flex">
+            {monthBlocks(days).map((block) => (
+              <div
+                key={block.key}
+                className="shrink-0"
+                style={{ width: `${block.count * 4}rem` }}
+              >
+                <div className="sticky left-0 flex w-fit max-w-full items-center gap-1 px-2 py-1 text-xs text-fg-secondary">
+                  <span className="truncate">{block.label}</span>
+                  {!todayInView && pinnedMonth === block.key && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-full bg-fg/10 px-1.5 text-fg hover:bg-fg/15"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        showToday();
+                      }}
+                    >
+                      오늘
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div
+            data-opens-detail
+            className="flex border-b border-border"
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+          >
+            {days.map((day, index) => (
+              <DayHead
+                key={day.date}
+                day={day}
+                today={day.date === today}
+                selected={inSpan(day.date, preview ?? selectedSpan)}
+                monthStart={index > 0 && monthStarts(days, index)}
+                onOpen={() => {
+                  if (suppressClick.current) {
+                    suppressClick.current = false;
+                    return;
+                  }
+                  if (selectedId) {
+                    onCloseItem();
+                    return;
+                  }
+                  onOpenDraft({ start: day.date, end: day.date });
+                }}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="relative min-h-48 flex-1">
+          <div
+            data-opens-detail
+            className={cn(
+              "absolute inset-0 flex cursor-pointer",
+              hoverRange && "cursor-ew-resize",
+            )}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+          >
+            {days.map((day, index) => (
+              <div
+                key={day.date}
+                className={cn(
+                  "h-full w-16 shrink-0 border-r border-border/40",
+                  monthStarts(days, index) &&
+                    index > 0 &&
+                    "border-l border-l-border-strong",
+                  inSpan(day.date, preview ?? selectedSpan) && "bg-accent/10",
+                )}
+              />
+            ))}
+          </div>
+          <TimelineBars
+            bars={bars}
+            catalog={catalog}
+            selectedId={selectedId}
+            scrollRef={scrollRef}
+            dayCount={days.length}
+            sorts={sorts}
+            preview={
+              preview && previewBox
+                ? {
+                    start: preview.start,
+                    end: preview.end,
+                    parentSeriesId: childParentId,
+                    box: previewBox,
+                  }
+                : null
+            }
+            onOpen={onOpenItem}
+          />
+        </div>
+      </div>
     </div>
   );
 }

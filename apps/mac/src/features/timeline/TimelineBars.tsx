@@ -1,5 +1,5 @@
 import { CaretRightIcon } from "@phosphor-icons/react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useIconScale } from "../../hooks/useIconScale";
 import type { TodoStatusDef } from "../../stores/useTimelineStore";
 import { cn } from "../../utils/cn";
@@ -43,19 +43,20 @@ export function TimelineBars({
   const regionRefs = useRef(new Map<string, HTMLDivElement>());
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const connectorRefs = useRef(new Map<string, SVGPathElement>());
-  const groups = groupBars(bars);
+  const groups = useMemo(() => groupBars(bars), [bars]);
 
   useLayoutEffect(() => {
     let cancelled = false;
-    let stop = () => {};
-    const start = () => {
-      if (cancelled) return;
+    let detach = () => {};
+    let measure = () => {};
+    const bind = () => {
+      if (cancelled) return false;
       const root =
         scrollRef.current ??
         selfRef.current?.closest<HTMLElement>("[data-timeline-scroll]") ??
         null;
-      if (!root) return;
-      stop();
+      if (!root) return false;
+      detach();
       const update = () => {
         const colWidth =
           root.querySelector<HTMLElement>("[data-day]")?.getBoundingClientRect().width ?? 0;
@@ -127,26 +128,31 @@ export function TimelineBars({
           pathNode.setAttribute("d", joints.length ? connectorPath(trunkX, parentMid, joints) : "");
         }
       };
+      measure = update;
       update();
       root.addEventListener("scroll", update, { passive: true });
       const observer = new ResizeObserver(update);
       observer.observe(root);
       const column = root.querySelector("[data-day]");
       if (column) observer.observe(column);
-      stop = () => {
+      detach = () => {
         root.removeEventListener("scroll", update);
         observer.disconnect();
       };
+      return true;
     };
-    start();
-    queueMicrotask(start);
-    const frame = requestAnimationFrame(start);
+    const bound = bind();
+    const frame = requestAnimationFrame(() => {
+      if (cancelled) return;
+      if (!bound) bind();
+      else measure();
+    });
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
-      stop();
+      detach();
     };
-  }, [bars, dayCount, foldTick, groups, scrollRef]);
+  }, [dayCount, foldTick, groups, scrollRef]);
 
   const childTarget = Boolean(
     preview?.parentSeriesId &&
