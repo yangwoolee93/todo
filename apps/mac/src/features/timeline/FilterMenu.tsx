@@ -1,6 +1,7 @@
 import { CaretDownIcon, CaretUpIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GlassButton } from "../../components/GlassButton";
+import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
 import type { TodoStatusDef } from "../../stores/useTimelineStore";
 import { cn } from "../../utils/cn";
@@ -47,6 +48,13 @@ type Editor =
   | { kind: "advanced" }
   | { kind: "bars" };
 
+function insideOpenPopover(root: HTMLElement | null, target: Node) {
+  if (!root) return false;
+  const panel = root.querySelector("[data-popover]");
+  if (!panel) return false;
+  return panel.contains(target) || Boolean(panel.parentElement?.contains(target));
+}
+
 function viewLabel(item: TimelineView, pageTitle: string) {
   return item.name.trim() || pageTitle.trim() || "케이던스";
 }
@@ -85,22 +93,11 @@ export function ViewToolbar({
   const showRow = view.sorts.length > 0 || view.filters.length > 0 || view.bars.length > 0;
   const filterOn = view.filters.length > 0 || view.bars.length > 0;
 
-  useEffect(() => {
-    if (!editor) return;
-    const close = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setEditor((current) => (current?.kind === "rename-view" ? current : null));
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setEditor(null);
-    };
-    document.addEventListener("pointerdown", close, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", close, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [editor]);
+  useDismiss(
+    editor != null && editor.kind !== "rename-view",
+    () => setEditor((current) => (current?.kind === "rename-view" ? current : null)),
+    (target) => insideOpenPopover(rootRef.current, target),
+  );
 
   useEffect(() => {
     if (viewIdRef.current === view.id) return;
@@ -726,6 +723,7 @@ function Popover({
     <div
       role="dialog"
       aria-label={label}
+      data-popover
       className={cn(
         "absolute top-full z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-surface p-2 text-sm",
         align === "right" ? "right-0" : "left-0",

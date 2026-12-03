@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { GlassButton } from "../../components/GlassButton";
+import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
 import {
   DetailPanelBody,
@@ -374,14 +375,11 @@ function MemoMenu({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close, true);
-    return () => document.removeEventListener("pointerdown", close, true);
-  }, [open]);
+  useDismiss(
+    open,
+    () => setOpen(false),
+    (target) => Boolean(rootRef.current?.contains(target)),
+  );
 
   const choose = (action: () => void) => {
     setOpen(false);

@@ -18,6 +18,7 @@ import {
   type RefObject,
 } from "react";
 import { GlassButton } from "../../components/GlassButton";
+import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
 import { useDetailPanelStore } from "../../stores/useDetailPanelStore";
 import { useSidebarStore } from "../../stores/useSidebarStore";
@@ -715,21 +716,11 @@ function ItemMenu({ onDelete }: { onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", close, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", close, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismiss(
+    open,
+    () => setOpen(false),
+    (target) => Boolean(rootRef.current?.contains(target)),
+  );
 
   return (
     <div ref={rootRef} className="relative">
@@ -925,21 +916,11 @@ function DateRange({
     return () => window.clearTimeout(timer);
   }, [open, present, shown]);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(null);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(null);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismiss(
+    open != null,
+    () => setOpen(null),
+    (target) => Boolean(rootRef.current?.contains(target)),
+  );
 
   const toggle = (edge: "start" | "end") => {
     setOpen((current) => (current === edge ? null : edge));
@@ -1647,17 +1628,16 @@ function ColorCodeEditor({
     panelRef.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  useEffect(() => {
-    const close = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (panelRef.current?.contains(target)) return;
-      if (anchorRef?.current?.contains(target)) return;
+  useDismiss(
+    true,
+    () => {
       commitRef.current();
       onCloseRef.current();
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [anchorRef]);
+    },
+    (target) =>
+      Boolean(panelRef.current?.contains(target) || anchorRef?.current?.contains(target)),
+    { escape: false },
+  );
 
   const apply = (next: string) => {
     const color = next.toLowerCase();

@@ -1,5 +1,6 @@
 import { DotsThreeIcon, PlusIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
 import { useDetailPanelStore } from "../../stores/useDetailPanelStore";
 import { useSidebarStore } from "../../stores/useSidebarStore";
@@ -36,14 +37,11 @@ export function SelectionActions() {
     setConfirming(false);
   }, [selectedGroupId, selectedPageId]);
 
-  useEffect(() => {
-    if (!panel) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setPanel(null);
-    };
-    document.addEventListener("pointerdown", close, true);
-    return () => document.removeEventListener("pointerdown", close, true);
-  }, [panel]);
+  useDismiss(
+    panel != null,
+    () => setPanel(null),
+    (target) => Boolean(rootRef.current?.contains(target)),
+  );
 
   if (!target) return null;
 
