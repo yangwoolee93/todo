@@ -1,5 +1,5 @@
 import { CaretDownIcon, CaretUpIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GlassButton } from "../../components/GlassButton";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
@@ -38,7 +38,7 @@ const TEXT_OPS: { id: FilterOp; label: string }[] = [
 ];
 
 type Editor =
-  | { kind: "add-view" }
+  | { kind: "views" }
   | { kind: "view-menu"; id: string }
   | { kind: "rename-view"; id: string }
   | { kind: "add-sort"; anchor: "button" | "plus" }
@@ -57,6 +57,57 @@ function insideOpenPopover(root: HTMLElement | null, target: Node) {
 
 function viewLabel(item: TimelineView, pageTitle: string) {
   return item.name.trim() || pageTitle.trim() || "케이던스";
+}
+
+const viewChipClass = "max-w-36 truncate rounded-full pad-sm text-sm";
+const selectedChipClass = "max-w-[min(9rem,100%)] truncate rounded-full pad-sm text-sm";
+
+function hasContent(children: ReactNode): boolean {
+  if (children == null || children === false || children === true) return false;
+  if (Array.isArray(children)) return children.some((child) => hasContent(child));
+  return true;
+}
+
+function sameIds(current: string[] | null, next: string[]) {
+  if (!current || current.length !== next.length) return false;
+  return current.every((id, index) => id === next[index]);
+}
+
+function chipRowWidth(ids: string[], widths: Map<string, number>, gap: number) {
+  return ids.reduce((used, id, index) => used + (index === 0 ? 0 : gap) + (widths.get(id) ?? 0), 0);
+}
+
+function layoutViews(
+  views: TimelineView[],
+  widths: Map<string, number>,
+  selectedId: string,
+  moreWidth: number,
+  addWidth: number,
+  gap: number,
+  available: number,
+) {
+  const all = views.map((item) => item.id);
+  const withAdd = chipRowWidth(all, widths, gap) + (all.length > 0 ? gap : 0) + addWidth;
+  if (withAdd <= available + 0.5) return { ids: all, overflow: false };
+
+  const budget = Math.max(0, available - moreWidth - gap);
+  const chosen = new Set<string>();
+  let used = 0;
+  const add = (id: string, force: boolean) => {
+    const width = widths.get(id) ?? 0;
+    const next = chosen.size === 0 ? width : used + gap + width;
+    if (!force && next > budget + 0.5) return;
+    chosen.add(id);
+    used = next;
+  };
+  if (views.some((item) => item.id === selectedId)) add(selectedId, true);
+  for (const item of views) {
+    if (item.id !== selectedId) add(item.id, false);
+  }
+  return {
+    ids: views.filter((item) => chosen.has(item.id)).map((item) => item.id),
+    overflow: true,
+  };
 }
 
 export function ViewToolbar({
@@ -86,8 +137,12 @@ export function ViewToolbar({
 }) {
   const icon = useIconScale();
   const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
   const viewIdRef = useRef(view.id);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [viewLayout, setViewLayout] = useState<{ ids: string[]; overflow: boolean } | null>(null);
   const used = new Set(view.sorts.map((rule) => rule.key));
   const advanced = view.join === "or" && view.filters.length > 1;
   const showRow = view.sorts.length > 0 || view.filters.length > 0 || view.bars.length > 0;
@@ -104,6 +159,42 @@ export function ViewToolbar({
     viewIdRef.current = view.id;
     setEditor(null);
   }, [view.id]);
+
+  const viewKey = views.map((item) => `${item.id}:${viewLabel(item, pageTitle)}`).join("\n");
+  const hint = hasContent(children);
+  const shownViews = viewLayout ? views.filter((item) => viewLayout.ids.includes(item.id)) : views;
+  const hiddenViews = views.filter((item) => !shownViews.some((shown) => shown.id === item.id));
+  const viewOverflow = viewLayout?.overflow ?? false;
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const side = sideRef.current;
+    const measure = measureRef.current;
+    if (!bar || !side || !measure) return;
+    const fit = () => {
+      const barStyle = getComputedStyle(bar);
+      const gap = Number.parseFloat(barStyle.columnGap || barStyle.gap) || 0;
+      const available = bar.clientWidth - side.offsetWidth - gap * 2;
+      const chipGap = Number.parseFloat(getComputedStyle(measure).columnGap) || 0;
+      const more = measure.querySelector<HTMLElement>("[data-view-more]")?.offsetWidth ?? 0;
+      const addWidth = measure.querySelector<HTMLElement>("[data-view-add]")?.offsetWidth ?? 0;
+      const widths = new Map<string, number>();
+      for (const chip of measure.querySelectorAll<HTMLElement>("[data-view-id]")) {
+        const id = chip.dataset.viewId;
+        if (id) widths.set(id, chip.offsetWidth);
+      }
+      const next = layoutViews(views, widths, view.id, more, addWidth, chipGap, available);
+      setViewLayout((current) =>
+        current && current.overflow === next.overflow && sameIds(current.ids, next.ids) ? current : next,
+      );
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(bar);
+    observer.observe(side);
+    observer.observe(measure);
+    fit();
+    return () => observer.disconnect();
+  }, [view.id, viewKey, views]);
 
   useEffect(() => {
     if (!editor) return;
@@ -160,21 +251,38 @@ export function ViewToolbar({
 
   return (
     <div ref={rootRef} className="relative z-30 flex flex-col gap-2">
-      <div className="flex h-8 items-center gap-2">
-        <div data-opens-detail className="flex min-w-0 items-center gap-1">
+      <div ref={barRef} className="flex h-8 items-center gap-2">
+        <div data-opens-detail className="relative flex min-w-0 items-center gap-1">
+          <div
+            ref={measureRef}
+            aria-hidden
+            className="pointer-events-none absolute flex w-max gap-1 opacity-0"
+          >
+            {views.map((item) => (
+              <span key={item.id} data-view-id={item.id} className={viewChipClass}>
+                {viewLabel(item, pageTitle)}
+              </span>
+            ))}
+            <span data-view-more className={viewChipClass}>
+              …
+            </span>
+            <span data-view-add className="flex rounded-full p-1">
+              <PlusIcon aria-hidden="true" size={icon(14)} />
+            </span>
+          </div>
           <div
             className={cn(
               "flex min-w-0 items-center gap-1",
-              editor?.kind === "view-menu" ? "overflow-visible" : "overflow-x-auto",
+              editor?.kind === "view-menu" ? "overflow-visible" : "overflow-hidden",
             )}
           >
-            {views.map((item) => {
+            {shownViews.map((item) => {
               const label = viewLabel(item, pageTitle);
               const selected = item.id === view.id;
               const menuOpen = editor?.kind === "view-menu" && editor.id === item.id;
               const renaming = editor?.kind === "rename-view" && editor.id === item.id;
               return (
-                <div key={item.id} className="relative shrink-0">
+                <div key={item.id} className={cn("relative", selected ? "min-w-0" : "shrink-0")}>
                   {renaming ? (
                     <ViewRenameField
                       label={label}
@@ -192,7 +300,7 @@ export function ViewToolbar({
                       aria-haspopup="menu"
                       title={label}
                       className={cn(
-                        "max-w-36 truncate rounded-full pad-sm text-sm",
+                        selected ? selectedChipClass : viewChipClass,
                         selected ? "bg-fg/10 text-fg" : "text-fg-secondary hover:bg-fg/10",
                       )}
                       onClick={() => {
@@ -237,33 +345,56 @@ export function ViewToolbar({
               );
             })}
           </div>
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              aria-label="보기 추가"
-              aria-expanded={editor?.kind === "add-view"}
-              aria-haspopup="dialog"
-              className="flex rounded-full p-1 text-fg hover:bg-fg/10"
-              onClick={() =>
-                setEditor((current) => (current?.kind === "add-view" ? null : { kind: "add-view" }))
+          {viewOverflow ? (
+            <ViewOverflow
+              open={editor?.kind === "views"}
+              items={hiddenViews}
+              pageTitle={pageTitle}
+              onToggle={() =>
+                setEditor((current) => (current?.kind === "views" ? null : { kind: "views" }))
               }
-            >
-              <PlusIcon aria-hidden="true" size={icon(14)} />
-            </button>
-            {editor?.kind === "add-view" && (
-              <Popover label="보기 추가" align="left" className="w-56">
-                <ViewNameDraft
-                  onCreate={(name) => {
-                    onCreate(name);
-                    setEditor(null);
-                  }}
-                />
-              </Popover>
-            )}
-          </div>
+              onSelect={(id) => {
+                onSelect(id);
+                setEditor(null);
+              }}
+              onCreate={(name) => {
+                onCreate(name);
+                setEditor(null);
+              }}
+            />
+          ) : (
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                aria-label="보기 추가"
+                aria-expanded={editor?.kind === "views"}
+                aria-haspopup="dialog"
+                className="flex rounded-full p-1 text-fg hover:bg-fg/10"
+                onClick={() =>
+                  setEditor((current) => (current?.kind === "views" ? null : { kind: "views" }))
+                }
+              >
+                <PlusIcon aria-hidden="true" size={icon(14)} />
+              </button>
+              {editor?.kind === "views" && (
+                <Popover label="보기 추가" align="left" className="w-56">
+                  <ViewNameDraft
+                    onCreate={(name) => {
+                      onCreate(name);
+                      setEditor(null);
+                    }}
+                  />
+                </Popover>
+              )}
+            </div>
+          )}
         </div>
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{children}</div>
-        <div data-opens-detail className="ml-auto flex shrink-0 items-center gap-2">
+        {hint ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{children}</div>
+        ) : (
+          <div className="min-w-0 flex-1" />
+        )}
+        <div ref={sideRef} data-opens-detail className="ml-auto flex shrink-0 items-center gap-2">
           <div className="relative">
             <GlassButton
               aria-label="정렬"
@@ -705,6 +836,90 @@ function ViewNameDraft({ onCreate }: { onCreate: (name: string) => void }) {
         추가
       </button>
     </form>
+  );
+}
+
+function ViewOverflow({
+  open,
+  items,
+  pageTitle,
+  onToggle,
+  onSelect,
+  onCreate,
+}: {
+  open: boolean;
+  items: TimelineView[];
+  pageTitle: string;
+  onToggle: () => void;
+  onSelect: (id: string) => void;
+  onCreate: (name: string) => void;
+}) {
+  const icon = useIconScale();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [naming, setNaming] = useState(false);
+  const [align, setAlign] = useState<"left" | "right">("left");
+
+  useEffect(() => {
+    if (!open) setNaming(false);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    if (!open || !button) return;
+    const rect = button.getBoundingClientRect();
+    setAlign(rect.left + 224 > window.innerWidth - 8 ? "right" : "left");
+  }, [open]);
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label="다른 보기"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={cn(viewChipClass, "text-fg-secondary hover:bg-fg/10")}
+        onClick={onToggle}
+      >
+        …
+      </button>
+      {open && (
+        <Popover label="다른 보기" align={align} className="w-56">
+          {items.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {items.map((item) => {
+                const label = viewLabel(item, pageTitle);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={label}
+                    className="truncate rounded-md pad-xs text-left text-xs text-fg hover:bg-fg/10"
+                    onClick={() => onSelect(item.id)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className={items.length > 0 ? "mt-2 border-t border-border pt-2" : undefined}>
+            {naming ? (
+              <ViewNameDraft onCreate={onCreate} />
+            ) : (
+              <button
+                type="button"
+                className="flex items-center gap-1 rounded-md pad-xs text-xs text-fg hover:bg-fg/10"
+                onClick={() => setNaming(true)}
+              >
+                <PlusIcon aria-hidden="true" size={icon(12)} />
+                추가
+              </button>
+            )}
+          </div>
+        </Popover>
+      )}
+    </div>
   );
 }
 

@@ -94,6 +94,7 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
   const removeTimelineView = useTimelineStore((state) => state.removeTimelineView);
   const detailPurpose = useDetailPanelStore((state) => state.purpose);
   const [todayInView, setTodayInView] = useState(true);
+  const [pinnedMonth, setPinnedMonth] = useState<string | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const suppressClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -106,6 +107,8 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
   monthsRef.current = months;
   const today = todayIso();
   const days = useMemo(() => daysInMonths(months), [months]);
+  const daysRef = useRef(days);
+  daysRef.current = days;
   const pageTodos = useMemo(() => {
     const onPage = todos.filter((todo) => todo.pageId === pageId);
     const hidden = new Set(
@@ -203,6 +206,8 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
     if (moved) el.dispatchEvent(new Event("scroll"));
     lockRef.current = false;
     publishToday(el, setTodayInView);
+    const key = pinnedFrom(el, daysRef.current);
+    setPinnedMonth((current) => (current === key ? current : key));
   }, [months]);
 
   useEffect(() => {
@@ -210,6 +215,8 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
     if (!el) return;
     const onScroll = () => {
       publishToday(el, setTodayInView);
+      const key = pinnedFrom(el, daysRef.current);
+      setPinnedMonth((current) => (current === key ? current : key));
       if (lockRef.current) return;
       const width = columnWidth(el);
       if (width <= 0) return;
@@ -391,11 +398,6 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
         onRename={(id, name) => renameTimelineView(pageId, id, name)}
         onRemove={(id) => removeTimelineView(pageId, id)}
       >
-        {!todayInView && (
-          <GlassButton className="pad-sm text-sm" onClick={showToday}>
-            오늘
-          </GlassButton>
-        )}
         {freshHidden ? (
           <p className="min-w-0 truncate text-sm text-fg-secondary" role="status">
             이 보기에서는 방금 만든 할일이 보이지 않습니다.
@@ -430,8 +432,20 @@ export function TimelineScreen({ pageId }: { pageId: string }) {
                   className="shrink-0"
                   style={{ width: `${block.count * 4}rem` }}
                 >
-                  <div className="sticky left-0 w-fit max-w-full truncate px-2 py-1 text-xs text-fg-secondary">
-                    {block.label}
+                  <div className="sticky left-0 flex w-fit max-w-full items-center gap-1 px-2 py-1 text-xs text-fg-secondary">
+                    <span className="truncate">{block.label}</span>
+                    {!todayInView && pinnedMonth === block.key && (
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-full bg-fg/10 px-1.5 text-fg hover:bg-fg/15"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          showToday();
+                        }}
+                      >
+                        오늘
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -2031,6 +2045,15 @@ function withTag(tags: string[], raw: string) {
   const name = raw.trim().replace(/^#+/, "");
   if (!name || tags.includes(name)) return tags;
   return [...tags, name];
+}
+
+function pinnedFrom(el: HTMLElement, days: DayColumn[]) {
+  const width = columnWidth(el);
+  if (width <= 0 || days.length === 0) return null;
+  const index = Math.min(days.length - 1, Math.max(0, Math.floor((el.scrollLeft + 1) / width)));
+  const day = days[index];
+  if (!day) return null;
+  return `${day.year}-${day.month}`;
 }
 
 function columnWidth(el: HTMLElement) {
