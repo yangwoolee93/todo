@@ -1,5 +1,17 @@
-import { CaretDownIcon, CaretUpIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  CaretDownIcon,
+  CaretUpIcon,
+  DotsThreeIcon,
+  PlusIcon,
+  XIcon,
+} from "@phosphor-icons/react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { GlassButton } from "../../components/GlassButton";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useIconScale } from "../../hooks/useIconScale";
@@ -52,7 +64,9 @@ function insideOpenPopover(root: HTMLElement | null, target: Node) {
   if (!root) return false;
   const panel = root.querySelector("[data-popover]");
   if (!panel) return false;
-  return panel.contains(target) || Boolean(panel.parentElement?.contains(target));
+  return (
+    panel.contains(target) || Boolean(panel.parentElement?.contains(target))
+  );
 }
 
 function viewLabel(item: TimelineView, pageTitle: string) {
@@ -60,11 +74,14 @@ function viewLabel(item: TimelineView, pageTitle: string) {
 }
 
 const viewChipClass = "max-w-36 truncate rounded-full pad-sm text-sm";
-const selectedChipClass = "max-w-[min(9rem,100%)] truncate rounded-full pad-sm text-sm";
+const viewIconButtonClass = "flex rounded-full p-1";
+const selectedChipClass =
+  "max-w-[min(9rem,100%)] truncate rounded-full pad-sm text-sm";
 
 function hasContent(children: ReactNode): boolean {
   if (children == null || children === false || children === true) return false;
-  if (Array.isArray(children)) return children.some((child) => hasContent(child));
+  if (Array.isArray(children))
+    return children.some((child) => hasContent(child));
   return true;
 }
 
@@ -74,7 +91,10 @@ function sameIds(current: string[] | null, next: string[]) {
 }
 
 function chipRowWidth(ids: string[], widths: Map<string, number>, gap: number) {
-  return ids.reduce((used, id, index) => used + (index === 0 ? 0 : gap) + (widths.get(id) ?? 0), 0);
+  return ids.reduce(
+    (used, id, index) => used + (index === 0 ? 0 : gap) + (widths.get(id) ?? 0),
+    0,
+  );
 }
 
 function layoutViews(
@@ -87,7 +107,8 @@ function layoutViews(
   available: number,
 ) {
   const all = views.map((item) => item.id);
-  const withAdd = chipRowWidth(all, widths, gap) + (all.length > 0 ? gap : 0) + addWidth;
+  const withAdd =
+    chipRowWidth(all, widths, gap) + (all.length > 0 ? gap : 0) + addWidth;
   if (withAdd <= available + 0.5) return { ids: all, overflow: false };
 
   const budget = Math.max(0, available - moreWidth - gap);
@@ -142,15 +163,22 @@ export function ViewToolbar({
   const measureRef = useRef<HTMLDivElement>(null);
   const viewIdRef = useRef(view.id);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [viewLayout, setViewLayout] = useState<{ ids: string[]; overflow: boolean } | null>(null);
+  const [viewLayout, setViewLayout] = useState<{
+    ids: string[];
+    overflow: boolean;
+  } | null>(null);
   const used = new Set(view.sorts.map((rule) => rule.key));
   const advanced = view.join === "or" && view.filters.length > 1;
-  const showRow = view.sorts.length > 0 || view.filters.length > 0 || view.bars.length > 0;
+  const showRow =
+    view.sorts.length > 0 || view.filters.length > 0 || view.bars.length > 0;
   const filterOn = view.filters.length > 0 || view.bars.length > 0;
 
   useDismiss(
     editor != null && editor.kind !== "rename-view",
-    () => setEditor((current) => (current?.kind === "rename-view" ? current : null)),
+    () =>
+      setEditor((current) =>
+        current?.kind === "rename-view" ? current : null,
+      ),
     (target) => insideOpenPopover(rootRef.current, target),
   );
 
@@ -160,10 +188,16 @@ export function ViewToolbar({
     setEditor(null);
   }, [view.id]);
 
-  const viewKey = views.map((item) => `${item.id}:${viewLabel(item, pageTitle)}`).join("\n");
+  const viewKey = views
+    .map((item) => `${item.id}:${viewLabel(item, pageTitle)}`)
+    .join("\n");
   const hint = hasContent(children);
-  const shownViews = viewLayout ? views.filter((item) => viewLayout.ids.includes(item.id)) : views;
-  const hiddenViews = views.filter((item) => !shownViews.some((shown) => shown.id === item.id));
+  const shownViews = viewLayout
+    ? views.filter((item) => viewLayout.ids.includes(item.id))
+    : views;
+  const hiddenViews = views.filter(
+    (item) => !shownViews.some((shown) => shown.id === item.id),
+  );
   const viewOverflow = viewLayout?.overflow ?? false;
 
   useLayoutEffect(() => {
@@ -175,17 +209,35 @@ export function ViewToolbar({
       const barStyle = getComputedStyle(bar);
       const gap = Number.parseFloat(barStyle.columnGap || barStyle.gap) || 0;
       const available = bar.clientWidth - side.offsetWidth - gap * 2;
-      const chipGap = Number.parseFloat(getComputedStyle(measure).columnGap) || 0;
-      const more = measure.querySelector<HTMLElement>("[data-view-more]")?.offsetWidth ?? 0;
-      const addWidth = measure.querySelector<HTMLElement>("[data-view-add]")?.offsetWidth ?? 0;
+      const chipGap =
+        Number.parseFloat(getComputedStyle(measure).columnGap) || 0;
+      const more =
+        measure.querySelector<HTMLElement>("[data-view-more]")?.offsetWidth ??
+        0;
+      const addWidth =
+        measure.querySelector<HTMLElement>("[data-view-add]")?.offsetWidth ?? 0;
       const widths = new Map<string, number>();
-      for (const chip of measure.querySelectorAll<HTMLElement>("[data-view-id]")) {
+      for (const chip of measure.querySelectorAll<HTMLElement>(
+        "[data-view-id]",
+      )) {
         const id = chip.dataset.viewId;
         if (id) widths.set(id, chip.offsetWidth);
       }
-      const next = layoutViews(views, widths, view.id, more, addWidth, chipGap, available);
+      const next = layoutViews(
+        views,
+        widths,
+        view.id,
+        more,
+        addWidth,
+        chipGap,
+        available,
+      );
       setViewLayout((current) =>
-        current && current.overflow === next.overflow && sameIds(current.ids, next.ids) ? current : next,
+        current &&
+        current.overflow === next.overflow &&
+        sameIds(current.ids, next.ids)
+          ? current
+          : next,
       );
     };
     const observer = new ResizeObserver(fit);
@@ -198,7 +250,11 @@ export function ViewToolbar({
 
   useEffect(() => {
     if (!editor) return;
-    if (editor.kind === "sort" && !view.sorts.some((rule) => rule.id === editor.id)) setEditor(null);
+    if (
+      editor.kind === "sort" &&
+      !view.sorts.some((rule) => rule.id === editor.id)
+    )
+      setEditor(null);
     if (
       editor.kind === "filter" &&
       (advanced || !view.filters.some((rule) => rule.id === editor.id))
@@ -209,7 +265,8 @@ export function ViewToolbar({
   }, [advanced, editor, view.filters, view.sorts]);
 
   const replaceSorts = (sorts: SortRule[]) => onChange({ ...view, sorts });
-  const replaceFilters = (filters: FilterRule[]) => onChange({ ...view, filters });
+  const replaceFilters = (filters: FilterRule[]) =>
+    onChange({ ...view, filters });
 
   const addSort = (key: SortKey) => {
     const id = crypto.randomUUID();
@@ -237,7 +294,9 @@ export function ViewToolbar({
   const openSortAdd = (anchor: "button" | "plus") => {
     if (used.size >= SORTS.length) return;
     setEditor((current) =>
-      current?.kind === "add-sort" && current.anchor === anchor ? null : { kind: "add-sort", anchor },
+      current?.kind === "add-sort" && current.anchor === anchor
+        ? null
+        : { kind: "add-sort", anchor },
     );
   };
 
@@ -252,37 +311,51 @@ export function ViewToolbar({
   return (
     <div ref={rootRef} className="relative z-30 flex flex-col gap-2">
       <div ref={barRef} className="flex h-8 items-center gap-2">
-        <div data-opens-detail className="relative flex min-w-0 items-center gap-1">
+        <div
+          data-opens-detail
+          className="relative flex min-w-0 items-center gap-1"
+        >
           <div
             ref={measureRef}
             aria-hidden
             className="pointer-events-none absolute flex w-max gap-1 opacity-0"
           >
             {views.map((item) => (
-              <span key={item.id} data-view-id={item.id} className={viewChipClass}>
+              <span
+                key={item.id}
+                data-view-id={item.id}
+                className={viewChipClass}
+              >
                 {viewLabel(item, pageTitle)}
               </span>
             ))}
-            <span data-view-more className={viewChipClass}>
-              …
+            <span data-view-more className={viewIconButtonClass}>
+              <DotsThreeIcon aria-hidden="true" size={icon(14)} weight="bold" />
             </span>
-            <span data-view-add className="flex rounded-full p-1">
+            <span data-view-add className={viewIconButtonClass}>
               <PlusIcon aria-hidden="true" size={icon(14)} />
             </span>
           </div>
           <div
             className={cn(
               "flex min-w-0 items-center gap-1",
-              editor?.kind === "view-menu" ? "overflow-visible" : "overflow-hidden",
+              editor?.kind === "view-menu"
+                ? "overflow-visible"
+                : "overflow-hidden",
             )}
           >
             {shownViews.map((item) => {
               const label = viewLabel(item, pageTitle);
               const selected = item.id === view.id;
-              const menuOpen = editor?.kind === "view-menu" && editor.id === item.id;
-              const renaming = editor?.kind === "rename-view" && editor.id === item.id;
+              const menuOpen =
+                editor?.kind === "view-menu" && editor.id === item.id;
+              const renaming =
+                editor?.kind === "rename-view" && editor.id === item.id;
               return (
-                <div key={item.id} className={cn("relative", selected ? "min-w-0" : "shrink-0")}>
+                <div
+                  key={item.id}
+                  className={cn("relative", selected ? "min-w-0" : "shrink-0")}
+                >
                   {renaming ? (
                     <ViewRenameField
                       label={label}
@@ -301,7 +374,9 @@ export function ViewToolbar({
                       title={label}
                       className={cn(
                         selected ? selectedChipClass : viewChipClass,
-                        selected ? "bg-fg/10 text-fg" : "text-fg-secondary hover:bg-fg/10",
+                        selected
+                          ? "bg-fg/10 text-fg"
+                          : "text-fg-secondary hover:bg-fg/10",
                       )}
                       onClick={() => {
                         if (!selected) {
@@ -309,7 +384,8 @@ export function ViewToolbar({
                           return;
                         }
                         setEditor((current) =>
-                          current?.kind === "view-menu" && current.id === item.id
+                          current?.kind === "view-menu" &&
+                          current.id === item.id
                             ? null
                             : { kind: "view-menu", id: item.id },
                         );
@@ -319,11 +395,17 @@ export function ViewToolbar({
                     </button>
                   )}
                   {menuOpen && (
-                    <Popover label="보기 메뉴" align="left" className="w-28 p-1">
+                    <Popover
+                      label="보기 메뉴"
+                      align="left"
+                      className="w-28 p-1"
+                    >
                       <button
                         type="button"
                         className="block w-full whitespace-nowrap rounded-md pad-xs text-left text-xs text-fg hover:bg-fg/10"
-                        onClick={() => setEditor({ kind: "rename-view", id: item.id })}
+                        onClick={() =>
+                          setEditor({ kind: "rename-view", id: item.id })
+                        }
                       >
                         이름 변경
                       </button>
@@ -351,7 +433,9 @@ export function ViewToolbar({
               items={hiddenViews}
               pageTitle={pageTitle}
               onToggle={() =>
-                setEditor((current) => (current?.kind === "views" ? null : { kind: "views" }))
+                setEditor((current) =>
+                  current?.kind === "views" ? null : { kind: "views" },
+                )
               }
               onSelect={(id) => {
                 onSelect(id);
@@ -371,7 +455,9 @@ export function ViewToolbar({
                 aria-haspopup="dialog"
                 className="flex rounded-full p-1 text-fg hover:bg-fg/10"
                 onClick={() =>
-                  setEditor((current) => (current?.kind === "views" ? null : { kind: "views" }))
+                  setEditor((current) =>
+                    current?.kind === "views" ? null : { kind: "views" },
+                  )
                 }
               >
                 <PlusIcon aria-hidden="true" size={icon(14)} />
@@ -390,18 +476,29 @@ export function ViewToolbar({
           )}
         </div>
         {hint ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{children}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            {children}
+          </div>
         ) : (
           <div className="min-w-0 flex-1" />
         )}
-        <div ref={sideRef} data-opens-detail className="ml-auto flex shrink-0 items-center gap-2">
+        <div
+          ref={sideRef}
+          data-opens-detail
+          className="ml-auto flex shrink-0 items-center gap-2"
+        >
           <div className="relative">
             <GlassButton
               aria-label="정렬"
-              aria-expanded={editor?.kind === "add-sort" && editor.anchor === "button"}
+              aria-expanded={
+                editor?.kind === "add-sort" && editor.anchor === "button"
+              }
               aria-haspopup="dialog"
               aria-pressed={view.sorts.length > 0}
-              className={cn("pad-sm text-sm", view.sorts.length > 0 && "bg-fg/10")}
+              className={cn(
+                "pad-sm text-sm",
+                view.sorts.length > 0 && "bg-fg/10",
+              )}
               onClick={() => openSortAdd("button")}
             >
               정렬
@@ -413,7 +510,9 @@ export function ViewToolbar({
           <div className="relative">
             <GlassButton
               aria-label="필터"
-              aria-expanded={editor?.kind === "add-filter" && editor.anchor === "button"}
+              aria-expanded={
+                editor?.kind === "add-filter" && editor.anchor === "button"
+              }
               aria-haspopup="dialog"
               aria-pressed={filterOn}
               className={cn("pad-sm text-sm", filterOn && "bg-fg/10")}
@@ -462,9 +561,13 @@ export function ViewToolbar({
                   )
                 }
                 onRemove={() => {
-                  replaceSorts(view.sorts.filter((item) => item.id !== rule.id));
+                  replaceSorts(
+                    view.sorts.filter((item) => item.id !== rule.id),
+                  );
                   setEditor((current) =>
-                    current?.kind === "sort" && current.id === rule.id ? null : current,
+                    current?.kind === "sort" && current.id === rule.id
+                      ? null
+                      : current,
                   );
                 }}
               />
@@ -477,7 +580,11 @@ export function ViewToolbar({
                     used={used}
                     iconSize={icon(12)}
                     onChange={(next) =>
-                      replaceSorts(view.sorts.map((item) => (item.id === rule.id ? next : item)))
+                      replaceSorts(
+                        view.sorts.map((item) =>
+                          item.id === rule.id ? next : item,
+                        ),
+                      )
                     }
                     onMove={(delta) => {
                       const sorts = [...view.sorts];
@@ -486,7 +593,11 @@ export function ViewToolbar({
                       sorts.splice(index + delta, 0, item);
                       replaceSorts(sorts);
                     }}
-                    onDelete={() => replaceSorts(view.sorts.filter((item) => item.id !== rule.id))}
+                    onDelete={() =>
+                      replaceSorts(
+                        view.sorts.filter((item) => item.id !== rule.id),
+                      )
+                    }
                   />
                 </Popover>
               )}
@@ -531,11 +642,17 @@ export function ViewToolbar({
               <RuleChip
                 label={groupChipLabel(view.filters, catalog)}
                 name={`또는 필터 ${groupChipLabel(view.filters, catalog)}`}
-                empty={!view.filters.some((rule) => rule.values.some((value) => value.trim()))}
+                empty={
+                  !view.filters.some((rule) =>
+                    rule.values.some((value) => value.trim()),
+                  )
+                }
                 wide
                 open={editor?.kind === "advanced"}
                 onOpen={() =>
-                  setEditor((current) => (current?.kind === "advanced" ? null : { kind: "advanced" }))
+                  setEditor((current) =>
+                    current?.kind === "advanced" ? null : { kind: "advanced" },
+                  )
                 }
                 onRemove={() => {
                   replaceFilters([]);
@@ -582,9 +699,13 @@ export function ViewToolbar({
                       )
                     }
                     onRemove={() => {
-                      replaceFilters(view.filters.filter((item) => item.id !== rule.id));
+                      replaceFilters(
+                        view.filters.filter((item) => item.id !== rule.id),
+                      );
                       setEditor((current) =>
-                        current?.kind === "filter" && current.id === rule.id ? null : current,
+                        current?.kind === "filter" && current.id === rule.id
+                          ? null
+                          : current,
                       );
                     }}
                   />
@@ -596,9 +717,17 @@ export function ViewToolbar({
                         tags={tags}
                         iconSize={icon(12)}
                         onChange={(next) =>
-                          replaceFilters(view.filters.map((item) => (item.id === rule.id ? next : item)))
+                          replaceFilters(
+                            view.filters.map((item) =>
+                              item.id === rule.id ? next : item,
+                            ),
+                          )
                         }
-                        onDelete={() => replaceFilters(view.filters.filter((item) => item.id !== rule.id))}
+                        onDelete={() =>
+                          replaceFilters(
+                            view.filters.filter((item) => item.id !== rule.id),
+                          )
+                        }
                       />
                     </Popover>
                   )}
@@ -627,10 +756,16 @@ export function ViewToolbar({
                 name={barChipLabel(view.bars, catalog)}
                 empty={false}
                 open={editor?.kind === "bars"}
-                onOpen={() => setEditor((current) => (current?.kind === "bars" ? null : { kind: "bars" }))}
+                onOpen={() =>
+                  setEditor((current) =>
+                    current?.kind === "bars" ? null : { kind: "bars" },
+                  )
+                }
                 onRemove={() => {
                   onChange({ ...view, bars: [] });
-                  setEditor((current) => (current?.kind === "bars" ? null : current));
+                  setEditor((current) =>
+                    current?.kind === "bars" ? null : current,
+                  );
                 }}
               />
               {editor?.kind === "bars" && (
@@ -661,10 +796,12 @@ function sortChipName(rule: SortRule) {
 }
 
 function filterChipLabel(rule: FilterRule, catalog: TodoStatusDef[]) {
-  const property = PROPERTIES.find((item) => item.id === rule.property)?.label ?? "상태";
+  const property =
+    PROPERTIES.find((item) => item.id === rule.property)?.label ?? "상태";
   const values = chipValues(rule, catalog);
   if (values.length === 0) return property;
-  const mark = rule.op === "isNot" ? " 아님" : rule.op === "notContains" ? " 제외" : "";
+  const mark =
+    rule.op === "isNot" ? " 아님" : rule.op === "notContains" ? " 제외" : "";
   return `${property}${mark}: ${values.join(", ")}`;
 }
 
@@ -686,7 +823,9 @@ function groupChipLabel(filters: FilterRule[], catalog: TodoStatusDef[]) {
 }
 
 function barChipLabel(bars: string[], catalog: TodoStatusDef[]) {
-  const names = bars.map((id) => catalog.find((status) => status.id === id)?.name ?? id);
+  const names = bars.map(
+    (id) => catalog.find((status) => status.id === id)?.name ?? id,
+  );
   return `막대: ${names.join(", ")}`;
 }
 
@@ -713,7 +852,9 @@ function RuleChip({
       className={cn(
         "inline-flex items-center rounded-full",
         wide ? "max-w-80" : "max-w-56",
-        empty ? "text-fg-muted ring-1 ring-inset ring-fg/20" : "bg-fg/10 text-fg",
+        empty
+          ? "text-fg-muted ring-1 ring-inset ring-fg/20"
+          : "bg-fg/10 text-fg",
       )}
     >
       <button
@@ -740,7 +881,15 @@ function RuleChip({
   );
 }
 
-function AddChip({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
+function AddChip({
+  label,
+  open,
+  onClick,
+}: {
+  label: string;
+  open: boolean;
+  onClick: () => void;
+}) {
   const icon = useIconScale();
   return (
     <button
@@ -825,7 +974,8 @@ function ViewNameDraft({ onCreate }: { onCreate: (name: string) => void }) {
         className="min-w-0 flex-1 rounded-lg bg-fg/5 pad-field text-sm text-fg outline-none placeholder:text-fg-muted"
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing && event.key === "Enter") event.preventDefault();
+          if (event.nativeEvent.isComposing && event.key === "Enter")
+            event.preventDefault();
         }}
       />
       <button
@@ -878,10 +1028,10 @@ function ViewOverflow({
         aria-label="다른 보기"
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={cn(viewChipClass, "text-fg-secondary hover:bg-fg/10")}
+        className={cn(viewIconButtonClass, "text-fg-secondary hover:bg-fg/10")}
         onClick={onToggle}
       >
-        …
+        <DotsThreeIcon aria-hidden="true" size={icon(14)} weight="bold" />
       </button>
       {open && (
         <Popover label="다른 보기" align={align} className="w-56">
@@ -903,7 +1053,11 @@ function ViewOverflow({
               })}
             </div>
           )}
-          <div className={items.length > 0 ? "mt-2 border-t border-border pt-2" : undefined}>
+          <div
+            className={
+              items.length > 0 ? "mt-2 border-t border-border pt-2" : undefined
+            }
+          >
             {naming ? (
               <ViewNameDraft onCreate={onCreate} />
             ) : (
@@ -978,7 +1132,11 @@ function SortKeyPicker({
   );
 }
 
-function PropertyPicker({ onPick }: { onPick: (property: FilterProperty) => void }) {
+function PropertyPicker({
+  onPick,
+}: {
+  onPick: (property: FilterProperty) => void;
+}) {
   return (
     <div className="flex flex-wrap gap-1">
       {PROPERTIES.map((item) => (
@@ -1019,20 +1177,26 @@ function SortRuleEditor({
   return (
     <div>
       {count > 1 && (
-        <p className="mb-2 text-xs text-fg-muted">위에 있을수록 먼저 적용됩니다.</p>
+        <p className="mb-2 text-xs text-fg-muted">
+          위에 있을수록 먼저 적용됩니다.
+        </p>
       )}
       <div className="flex items-center gap-1">
         <ChoiceButton
           label="정렬 기준"
           open={choice === "key"}
           text={SORTS.find((item) => item.id === rule.key)?.label ?? "시작일"}
-          onClick={() => setChoice((current) => (current === "key" ? null : "key"))}
+          onClick={() =>
+            setChoice((current) => (current === "key" ? null : "key"))
+          }
         />
         <ChoiceButton
           label="정렬 방향"
           open={choice === "dir"}
           text={rule.dir === "asc" ? "오름차순" : "내림차순"}
-          onClick={() => setChoice((current) => (current === "dir" ? null : "dir"))}
+          onClick={() =>
+            setChoice((current) => (current === "dir" ? null : "dir"))
+          }
         />
         <button
           type="button"
@@ -1063,7 +1227,9 @@ function SortRuleEditor({
       </div>
       {choice === "key" && (
         <div className="mt-1 flex flex-wrap gap-1">
-          {SORTS.filter((item) => item.id === rule.key || !used.has(item.id)).map((item) => (
+          {SORTS.filter(
+            (item) => item.id === rule.key || !used.has(item.id),
+          ).map((item) => (
             <Pick
               key={item.id}
               pressed={item.id === rule.key}
@@ -1119,8 +1285,14 @@ function FilterRuleList({
             catalog={catalog}
             tags={tags}
             iconSize={iconSize}
-            onChange={(next) => onChange(filters.map((item) => (item.id === rule.id ? next : item)))}
-            onDelete={() => onChange(filters.filter((item) => item.id !== rule.id))}
+            onChange={(next) =>
+              onChange(
+                filters.map((item) => (item.id === rule.id ? next : item)),
+              )
+            }
+            onDelete={() =>
+              onChange(filters.filter((item) => item.id !== rule.id))
+            }
           />
         </li>
       ))}
@@ -1151,14 +1323,25 @@ function FilterRuleEditor({
         <ChoiceButton
           label="필터 속성"
           open={choice === "property"}
-          text={PROPERTIES.find((item) => item.id === rule.property)?.label ?? "상태"}
-          onClick={() => setChoice((current) => (current === "property" ? null : "property"))}
+          text={
+            PROPERTIES.find((item) => item.id === rule.property)?.label ??
+            "상태"
+          }
+          onClick={() =>
+            setChoice((current) => (current === "property" ? null : "property"))
+          }
         />
         <ChoiceButton
           label="필터 조건"
           open={choice === "op"}
-          text={ops.find((item) => item.id === rule.op)?.label ?? ops[0]?.label ?? ""}
-          onClick={() => setChoice((current) => (current === "op" ? null : "op"))}
+          text={
+            ops.find((item) => item.id === rule.op)?.label ??
+            ops[0]?.label ??
+            ""
+          }
+          onClick={() =>
+            setChoice((current) => (current === "op" ? null : "op"))
+          }
         />
         <button
           type="button"
@@ -1233,7 +1416,9 @@ function BarsEditor({
     <div>
       <p className="text-xs text-fg-secondary">막대</p>
       <p className="mt-1 text-xs text-fg-muted">
-        {bars.length > 0 ? "켜 둔 상태의 날만 막대에 나옵니다." : "모든 날을 그립니다."}
+        {bars.length > 0
+          ? "켜 둔 상태의 날만 막대에 나옵니다."
+          : "모든 날을 그립니다."}
       </p>
       <div className="mt-2 flex flex-wrap gap-1">
         {catalog.map((status) => (
@@ -1328,9 +1513,12 @@ function RuleValue({
       value={rule.values[0] ?? ""}
       placeholder="제목에 포함된 글자"
       className="w-full rounded-lg bg-fg/5 pad-field text-sm text-fg outline-none placeholder:text-fg-muted"
-      onChange={(event) => onChange(event.target.value.trim() ? [event.target.value] : [])}
+      onChange={(event) =>
+        onChange(event.target.value.trim() ? [event.target.value] : [])
+      }
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing && event.key === "Enter") event.preventDefault();
+        if (event.nativeEvent.isComposing && event.key === "Enter")
+          event.preventDefault();
       }}
     />
   );
@@ -1434,11 +1622,17 @@ function StatusPick({
         "inline-flex items-center gap-1 rounded-full pad-xs text-xs",
         !pressed && "text-fg-secondary hover:bg-fg/10",
       )}
-      style={pressed ? { backgroundColor: color, color: ink(color) } : undefined}
+      style={
+        pressed ? { backgroundColor: color, color: ink(color) } : undefined
+      }
       onClick={onClick}
     >
       {!pressed && (
-        <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+        <span
+          aria-hidden="true"
+          className="h-2 w-2 rounded-full"
+          style={{ backgroundColor: color }}
+        />
       )}
       {name}
     </button>
